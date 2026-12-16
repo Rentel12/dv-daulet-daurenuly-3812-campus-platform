@@ -2,7 +2,7 @@
 
 A shared maintenance queue for residence halls. A student reports a fault with a location and description. The API stores requests in PostgreSQL and puts attachments in S3. Use synthetic examples only. This classroom service has public write access and no authentication. Keep it offline outside the demo.
 
-[Course template](https://github.com/weeebdev-edu/css4003-final-project) · [Grafana panels](monitoring/dorm.json) · [Demo plan](docs/demo.md) · [Actions](../../actions)
+[Course template](https://github.com/weeebdev-edu/css4003-final-project) · [Grafana panels](monitoring/dorm.json) · [Local demo • 03m02s](docs/demo.mp4) · [Cloud demo plan](docs/demo.md) · [Actions](../../actions)
 
 ~~~mermaid
 flowchart LR
@@ -54,7 +54,7 @@ On the VM use sudo and set `export N=dv-daulet-daurenuly-3812-repairs`. Check `s
 
 Rollback with `kubectl -n "$N" rollout undo deployment/"$N"`. Check rollout status and /info. This reverts the pod template only. Redeploy the previous commit for matching configuration. Rotate only rw by editing the existing JSON in Secrets Manager, retaining the other fields, then rerun the deploy job. Use at least 15 characters, upper and lower case, a digit and one of ! _ @ . - . Use generated secrets. Rotation may interrupt new database connections until the restart.
 
-The service is a single-node teaching deployment. The node role is shared by workloads with IMDS access. Do not run untrusted workloads. A short lab session can miss the UTC cron window. Run the backup manually before shutdown. No recorded demo or cloud benchmark is claimed in this revision.
+The service is a single-node teaching deployment. The node role is shared by workloads with IMDS access. Do not run untrusted workloads. A short lab session can miss the UTC cron window. Run the backup manually before shutdown. The narrated-in-text local demo shows actual response data, including request dorm-demo-3812, captured on 16 December 2026. Both Compose services reported healthy. The Alpine image measured 249,026,861 bytes on Docker Desktop and runs as UID/GID 10001. See [passing CI](../../actions/runs/49721102386), [first AWS run](../../actions/runs/49721845678), [cleanup](../../actions/runs/49722221662) and [second AWS run](../../actions/runs/49722720949).
 
 ## Scoped lab exceptions and disposable runs
 
