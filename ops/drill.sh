@@ -32,3 +32,14 @@ id=$(aws ssm send-command --instance-ids "$NODE" --document-name AWS-RunShellScr
 aws ssm wait command-executed --command-id "$id" --instance-id "$NODE" || true
 aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query '[Status,StandardOutputContent]' --output text
 test "$(aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query Status --output text)" = Success
+cmd="set -eu
+cd /opt/repairs/$GITHUB_SHA
+bash ops/evidence.sh $SECRET_NAME $BUCKET $REGISTRY:$GITHUB_SHA $GITHUB_SHA"
+id=$(aws ssm send-command --instance-ids "$NODE" --document-name AWS-RunShellScript --parameters "$(jq -n --arg c "$cmd" '{commands:[$c]}')" --query Command.CommandId --output text)
+for i in {1..45}; do
+  sleep 15
+  state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query Status --output text)
+  case "$state" in Pending|InProgress|Delayed) continue;; *) break;; esac
+done
+aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query StandardOutputContent --output text
+test "$state" = Success
