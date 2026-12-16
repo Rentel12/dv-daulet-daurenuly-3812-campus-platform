@@ -29,5 +29,5 @@ jobs:
           LAB_PROFILE: ${{ secrets.LAB_PROFILE }}
         run: |
           source ops/session.sh
-          terraform -chdir=infra destroy -auto-approve -input=false -no-color
+          terraform -chdir=infra destroy -auto-approve -input=false -no-color || terraform -chdir=infra destroy -refresh=false -auto-approve -input=false -no-color
           test -z "$(terraform -chdir=infra state list | grep '^aws_' || true)"

@@ -97,20 +97,31 @@ resource "aws_ecr_repository" "app" {
     scan_on_push = true
   }
 }
-#trivy:ignore:AWS-0132
-resource "aws_s3_bucket" "data" {
-  force_destroy = var.drill_id != ""
-  bucket        = "${local.id}-${data.aws_caller_identity.lab.account_id}"
+# AWS Academy denies the object-lock read issued by aws_s3_bucket.
+# Use the CLI for creation only. Keep policy and retention as provider resources.
+resource "terraform_data" "bucket" {
+  input = {
+    bucket     = "${local.id}-${data.aws_caller_identity.lab.account_id}"
+    disposable = var.drill_id != ""
+  }
+  triggers_replace = [local.id, data.aws_caller_identity.lab.account_id]
+  provisioner "local-exec" {
+    command = "aws s3api create-bucket --region us-east-1 --bucket ${self.input.bucket}"
+  }
+  provisioner "local-exec" {
+    when    = destroy
+    command = "aws s3 rb s3://${self.input.bucket} --region us-east-1 ${self.input.disposable ? "--force" : ""}"
+  }
 }
 resource "aws_s3_bucket_public_access_block" "block" {
-  bucket                  = aws_s3_bucket.data.id
+  bucket                  = terraform_data.bucket.output.bucket
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
 resource "aws_s3_bucket_lifecycle_configuration" "expire" {
-  bucket = aws_s3_bucket.data.id
+  bucket = terraform_data.bucket.output.bucket
   rule {
     id     = "expire-dumps"
     status = "Enabled"
@@ -125,7 +136,7 @@ resource "aws_secretsmanager_secret" "config" {
 output "node" { value = aws_instance.server.id }
 output "url" { value = "http://${aws_instance.server.public_ip}" }
 output "registry" { value = aws_ecr_repository.app.repository_url }
-output "bucket" { value = aws_s3_bucket.data.id }
+output "bucket" { value = terraform_data.bucket.output.bucket }
 output "secret" { value = aws_secretsmanager_secret.config.name }
 variable "drill_id" {
   description = "Unique run-attempt suffix for disposable automation stacks only"
