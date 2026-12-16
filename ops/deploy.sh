@@ -7,7 +7,8 @@ umask 077
 d=$(mktemp -d /run/repairs.XXXXXX)
 trap 'rm -rf "$d"' EXIT
 
-if ! aws secretsmanager describe-secret --secret-id "$1" | jq -e '.VersionIdsToStages | length > 0' >/dev/null; then
+aws secretsmanager describe-secret --secret-id "$1" > "$d/meta"
+if ! jq -e '.VersionIdsToStages | length > 0' < "$d/meta" >/dev/null; then
  python3 -c 'import secrets,json;print(json.dumps({k:"Aa7!"+secrets.token_hex(24) for k in ["admin","rw","ro","key","grafana"]}))' > "$d/json"
  aws secretsmanager put-secret-value --secret-id "$1" --secret-string "file://$d/json" >/dev/null
 fi

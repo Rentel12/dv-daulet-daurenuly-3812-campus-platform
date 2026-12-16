@@ -20,6 +20,8 @@ git archive --format=tar.gz HEAD ops app/sql k8s monitoring > /tmp/platform.tgz
 hash=$(sha256sum /tmp/platform.tgz | cut -d' ' -f1)
 aws s3 cp /tmp/platform.tgz "s3://$BUCKET/deploy/$GITHUB_SHA.tgz"
 cmd="set -eu
+export PATH=/usr/local/bin:/usr/bin:/bin
+cloud-init status --wait
 mkdir -p /opt/repairs/$GITHUB_SHA
 cd /opt/repairs/$GITHUB_SHA
 aws s3 cp s3://$BUCKET/deploy/$GITHUB_SHA.tgz platform.tgz

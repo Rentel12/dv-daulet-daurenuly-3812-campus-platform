@@ -55,3 +55,9 @@ On the VM use sudo and set `export N=dv-daulet-daurenuly-3812-repairs`. Check `s
 Rollback with `kubectl -n "$N" rollout undo deployment/"$N"`. Check rollout status and /info. This reverts the pod template only. Redeploy the previous commit for matching configuration. Rotate only rw by editing the existing JSON in Secrets Manager, retaining the other fields, then rerun the deploy job. Use at least 15 characters, upper and lower case, a digit and one of ! _ @ . - . Use generated secrets. Rotation may interrupt new database connections until the restart.
 
 The service is a single-node teaching deployment. The node role is shared by workloads with IMDS access. Do not run untrusted workloads. A short lab session can miss the UTC cron window. Run the backup manually before shutdown. No recorded demo or cloud benchmark is claimed in this revision.
+
+## Scoped lab exceptions and disposable runs
+
+Trivy AWS-0104 is scoped to one outbound rule. Only HTTPS to public destinations is allowed for rotating registry, package mirror and AWS API addresses. A managed egress proxy would add another paid dependency. AWS-0132 is scoped to the private data bucket. Use S3-managed encryption (explicit AES256 on dumps) because the classroom role does not establish a customer-managed key lifecycle. For sensitive records require a dedicated KMS key and private egress. All other HIGH and CRITICAL findings block verify.
+
+The optional Learner Lab verification workflow requires an owner dispatch on main and a temporary LAB_PROFILE secret in the AWS CLI default-profile format. It checks the assumed role, uses a unique drill_id suffix and allows removal of nonempty buckets and repositories only for that disposable stack. Never supply drill_id to persistent deployments. Check the destroy step and the lab console after any interruption. Remove LAB_PROFILE afterwards.

@@ -4,14 +4,11 @@ metadata: {name: dv-daulet-daurenuly-3812-settings}
 data:
   APP_NAME: Dorm repairs
   APP_OWNER: Daulet Daurenuly
-  PASSWORD_MIN_LENGTH: "15"
   DB_URL: 'postgresql+psycopg://app_rw:${DB_PASSWORD}@dv-daulet-daurenuly-3812-pg:5432/campus'
   STORAGE_BACKEND: s3
   AWS_DEFAULT_REGION: us-east-1
   BUCKET: BUCKET_VALUE
   GIT_SHA: SHA_VALUE
-  SECRET_KEY_FILE: /run/config/key
-  DB_PASSWORD_FILE: /run/config/rw
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -31,6 +28,10 @@ spec:
       - name: web
         image: IMAGE_VALUE
         imagePullPolicy: Never
+        env:
+        - {name: PASSWORD_MIN_LENGTH, value: "15"}
+        - {name: SECRET_KEY_FILE, value: /run/config/key}
+        - {name: DB_PASSWORD_FILE, value: /run/config/rw}
         envFrom: [{configMapRef: {name: dv-daulet-daurenuly-3812-settings}}]
         ports: [{containerPort: 8000, name: http}]
         volumeMounts: [{name: config, mountPath: /run/config, readOnly: true}]

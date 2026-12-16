@@ -10,7 +10,7 @@ provider "aws" {
   }
 }
 locals {
-  id = "dv-daulet-daurenuly-3812"
+  id = var.drill_id == "" ? "dv-daulet-daurenuly-3812" : "dv-daulet-daurenuly-3812-${var.drill_id}"
 }
 data "aws_caller_identity" "lab" {}
 data "aws_ami" "linux" {
@@ -59,11 +59,12 @@ resource "aws_security_group" "web" {
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
+  #trivy:ignore:AWS-0104
   egress {
     description = "Package repositories, AWS APIs and registries"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 }
@@ -89,14 +90,17 @@ resource "aws_instance" "server" {
   tags = { Name = "${local.id}-k3s" }
 }
 resource "aws_ecr_repository" "app" {
+  force_delete         = var.drill_id != ""
   name                 = local.id
   image_tag_mutability = "IMMUTABLE"
   image_scanning_configuration {
     scan_on_push = true
   }
 }
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket" "data" {
-  bucket = "${local.id}-${data.aws_caller_identity.lab.account_id}"
+  force_destroy = var.drill_id != ""
+  bucket        = "${local.id}-${data.aws_caller_identity.lab.account_id}"
 }
 resource "aws_s3_bucket_public_access_block" "block" {
   bucket                  = aws_s3_bucket.data.id
@@ -123,3 +127,12 @@ output "url" { value = "http://${aws_instance.server.public_ip}" }
 output "registry" { value = aws_ecr_repository.app.repository_url }
 output "bucket" { value = aws_s3_bucket.data.id }
 output "secret" { value = aws_secretsmanager_secret.config.name }
+variable "drill_id" {
+  description = "Unique run-attempt suffix for disposable automation stacks only"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.drill_id == "" || can(regex("^[0-9]+-[0-9]+$", var.drill_id))
+    error_message = "Use a numeric Actions run and attempt."
+  }
+}

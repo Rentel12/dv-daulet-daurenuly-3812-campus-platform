@@ -1,0 +1,33 @@
+name: Learner Lab verification
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: lab-verification
+jobs:
+  lab:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    environment: lab
+    env:
+      AWS_DEFAULT_REGION: us-east-1
+      TF_VAR_drill_id: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: '1.12.2', terraform_wrapper: false}
+      - run: terraform -chdir=infra init -input=false
+      - run: docker build -t repairs:$GITHUB_SHA .
+      - name: Provision and exercise temporary stack
+        timeout-minutes: 30
+        env:
+          LAB_PROFILE: ${{ secrets.LAB_PROFILE }}
+        run: bash ops/drill.sh
+      - name: Remove only resources tracked by this run
+        if: always() && hashFiles('infra/terraform.tfstate') != ''
+        env:
+          LAB_PROFILE: ${{ secrets.LAB_PROFILE }}
+        run: |
+          source ops/session.sh
+          terraform -chdir=infra destroy -auto-approve -input=false -no-color
+          test -z "$(terraform -chdir=infra state list | grep '^aws_' || true)"
