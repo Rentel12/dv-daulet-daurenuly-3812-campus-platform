@@ -34,12 +34,12 @@ def test_home_and_info_show_owner(client):
 
 
 def test_items_crud(client):
-    r = client.post("/api/items", json={"title": "Lab 1", "description": "docker"})
+    r = client.post("/api/items", json={"title": "Broken desk lamp", "description": "docker"})
     assert r.status_code == 201
     item_id = r.json()["id"]
-    assert client.get(f"/api/items/{item_id}").json()["title"] == "Lab 1"
-    r = client.put(f"/api/items/{item_id}", json={"title": "Lab 1 v2"})
-    assert r.json()["title"] == "Lab 1 v2"
+    assert client.get(f"/api/items/{item_id}").json()["title"] == "Broken desk lamp"
+    r = client.put(f"/api/items/{item_id}", json={"title": "Broken desk lamp v2"})
+    assert r.json()["title"] == "Broken desk lamp v2"
     assert len(client.get("/api/items").json()) == 1
     assert client.delete(f"/api/items/{item_id}").status_code == 204
     assert client.get(f"/api/items/{item_id}").status_code == 404
@@ -86,3 +86,12 @@ def test_secrets_from_files(tmp_path, monkeypatch):
     assert s.secret_key == GOOD_KEY
     assert s.db_url == "postgresql+psycopg://app_rw:p%40ss%2Fword@db:5432/campus"
     assert s.db_engine == "postgresql"
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("Aa1!" + "x"*10, False), ("Aa1" + "x"*12, False), ("Aa1!" + "x"*11, True)])
+def test_variant(client, value, expected):
+    result = client.post("/api/admin/check-password", json={"password": value}).json()
+    assert result["min_length"] == 15
+    assert result["ok"] is expected
+    assert "Dorm repairs" in client.get("/").text

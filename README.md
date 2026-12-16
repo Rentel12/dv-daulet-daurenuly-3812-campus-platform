@@ -1,131 +1,57 @@
-# campus-app — final project template
+# Dorm repairs
 
-> **CSS4003 DevOps 2 — Final Project template (Narxoz University).** Click **“Use this template”** to create your own public repo.
-> Assignment: [final-project.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project.pdf) · Rubric: [final-project-rubric.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-rubric.pdf) · Report template: [final-project-report-template.pdf](https://weeebdev-edu.github.io/css4003/pdfs/final-project-report-template.pdf) · Free tier guide: [free-tier-guide.pdf](https://weeebdev-edu.github.io/css4003/pdfs/free-tier-guide.pdf)
+A shared maintenance queue for residence halls. A student reports a fault with a location and description. The API stores requests in PostgreSQL and puts attachments in S3. Use synthetic examples only. This classroom service has public write access and no authentication. Keep it offline outside the demo.
 
+[Course template](https://github.com/weeebdev-edu/css4003-final-project) · [Grafana panels](monitoring/dorm.json) · [Demo plan](docs/demo.md) · [Actions](../../actions)
 
-A small, production-shaped web service that you **deploy and operate** for your
-final project. The app is done for you, already observable and configurable.
-Your job is everything around it: infrastructure, containers, orchestration,
-CI/CD, secrets, monitoring, logging, security and the database.
+~~~mermaid
+flowchart LR
+  A[Browser] -->|HTTP 80| T[Traefik]
+  subgraph VPC 10.130.0.0/16
+    subgraph Public subnet 10.130.1.0/24 • one k3s node
+      T --> S[Service] --> W[FastAPI × 2–5]
+      W -->|app_rw| P[(PostgreSQL + PVC)]
+      G[Grafana] -->|app_ro| P
+      G --> M[Prometheus] --> W
+      G --> L[Loki]
+      X[Alloy] --> L
+    end
+    B[Private subnet 10.130.2.0/24 • reserved]
+  end
+  W --> U[S3 attachments]
+  P -->|pg_dump via host cron| D[S3 backups]
+  C[GitHub Actions] --> E[ECR]
+  C --> R[SSM Run Command]
+  R --> T
+~~~
 
-Click **Use this template** to create your own repository (public, so it works
-as a portfolio). Read your course's final-project assignment for the exact
-requirements and your personal variant.
+## Local development
 
-## What the app does
+Use Python 3.12 and Docker Compose v2. From a clean checkout run
 
-- Stores **items** (title, description) in a relational database:
-  **PostgreSQL** or **MySQL**.
-- Stores **attachments** in object storage: a local folder, **Amazon S3** or
-  **Google Cloud Storage**.
-- Optionally records every write as an event in **ClickHouse** (analytics).
-- Exposes **health checks**, **Prometheus metrics** and **JSON logs**.
-- Has a **password policy checker** you can use in your security checks.
+~~~sh
+python ops/local.py
+docker compose config -q
+docker compose up -d --build
+bash ops/healthcheck.sh http://localhost:8000
+docker compose --profile monitoring up -d
+docker compose images
+~~~
 
-## Run it locally (5 minutes)
+Open [the queue](http://localhost:8000), [OpenAPI](http://localhost:8000/docs) and [local Grafana](http://localhost:3000). The generator refuses to replace .env. Use the generated Grafana password locally. Stop with `docker compose --profile monitoring down`. Compose uses a development database owner. The restricted SQL roles are installed on k3s. To run tests in a virtual environment install requirements-dev.txt and run `python -m pytest -q`.
 
-You need Docker with Compose.
+## Learner Lab deployment
 
-```bash
-cp .env.example .env            # edit the values; never commit .env
-docker compose up --build       # app + PostgreSQL
-curl localhost:8000/readyz      # {"ready":true,...}
-curl -X POST localhost:8000/api/items -H 'content-type: application/json' -d '{"title":"hello"}'
-```
+1. Start the AWS Academy session. Verify the remaining credits, the account with `aws sts get-caller-identity` and region us-east-1. Use only the temporary lab profile. Set a budget notification if permitted. The lab account must allow LabInstanceProfile, t3.large, S3, ECR, Secrets Manager and SSM. Stop on any denied permission.
+2. Use Terraform 1.12.x. Run `terraform -chdir=infra init`, `terraform -chdir=infra plan`, inspect the plan, then `terraform -chdir=infra apply`. No mandatory variables. The region, CIDR and resource prefix are fixed in main.tf. Keep state private. The public subnet has the internet route. The private subnet has only the VPC route. PostgreSQL is inside the cluster network on the single public-subnet node. No public DB port, SSH, NAT gateway or paid load balancer.
+3. Map outputs node, bucket, registry and secret to Actions variables NODE, BUCKET, REGISTRY and SECRET_NAME. The url output is the demo URL. Wait for SSM Online and `cloud-init status --wait`. Keep the three short-lived AWS session values in protected GitHub environments lab and prod only. Refresh them after a lab restart. The lab cannot create an OIDC role. Require a reviewer for prod, restrict lab to main and prod to protected release tags.
+4. Require PRs and the verify check on main, forbid force pushes. Merge only after checks pass. Main publishes the SHA. A vX.Y.Z tag on the reviewed commit adds an immutable release tag after approval. The job uses SSM to execute the checked-in scripts and imports the ECR image into containerd. The kubelet uses that local image. Re-run the deployment after replacing the node. Never run untrusted PR code with lab credentials.
+5. Verify the URL, run the [exercises](docs/demo.md), save evidence, then repeat plan with -detailed-exitcode (expect 0). A new AMI can cause a diff. Preserve a dump outside the lab before cleanup. After confirming the precise account and identifiers, empty only this project’s bucket and ECR repository, review `terraform -chdir=infra plan -destroy` and run `terraform -chdir=infra destroy`. Reapply, update outputs, deploy and verify again. The local-path PVC is lost when replacing the VM. A fresh apply creates an empty database. Restore archived data separately.
 
-Other local setups:
+## Incident response
 
-```bash
-# MySQL instead of PostgreSQL: switch DB_URL in .env to the mysql line, then
-docker compose --profile mysql up --build
-# ClickHouse analytics: uncomment CLICKHOUSE_URL in .env, then
-docker compose --profile clickhouse up --build
-# Prometheus (:9090) + Grafana (:3000, admin / GRAFANA_ADMIN_PASSWORD) with a ready dashboard
-docker compose --profile monitoring up --build
-# Port already taken on your machine? APP_PORT=8080 GRAFANA_PORT=3300 docker compose ...
-```
+On the VM use sudo and set `export N=dv-daulet-daurenuly-3812-repairs`. Check `ss -lnt`, `journalctl -u k3s -n 60`, `kubectl -n "$N" get pods,events`, `kubectl -n "$N" logs deploy/"$N" --tail=60` and `curl -i http://localhost/readyz`. A live process with failing readiness suggests SQL or S3. Check PVC binding, the SQL role, IMDSv2 and bucket access before restarting.
 
-Run the tests and the linter without Docker:
+Rollback with `kubectl -n "$N" rollout undo deployment/"$N"`. Check rollout status and /info. This reverts the pod template only. Redeploy the previous commit for matching configuration. Rotate only rw by editing the existing JSON in Secrets Manager, retaining the other fields, then rerun the deploy job. Use at least 15 characters, upper and lower case, a digit and one of ! _ @ . - . Use generated secrets. Rotation may interrupt new database connections until the restart.
 
-```bash
-make venv && make test && make lint
-```
-
-## Configuration (environment variables)
-
-Every setting is an environment variable. **Any secret can instead be read from
-a file**: set `NAME_FILE=/path/to/file` (this is how Kubernetes and Docker
-secrets are mounted).
-
-| Variable | Required | Example / default | Meaning |
-|---|---|---|---|
-| `SECRET_KEY` | **yes** | 48 random chars | App secret. The app refuses to start if it's missing or shorter than 32 characters. |
-| `DB_URL` | **yes** | `postgresql+psycopg://app_rw:${DB_PASSWORD}@db:5432/campus` | Database. Use `mysql+pymysql://...` for MySQL. |
-| `DB_PASSWORD` | if `DB_URL` has `${DB_PASSWORD}` | from your secret manager | Filled into `DB_URL` and URL-encoded by the app. |
-| `CLICKHOUSE_URL` | no | `clickhouse://analytics:PW@clickhouse:8123/campus` | Enables the ClickHouse events table. |
-| `STORAGE_BACKEND` | no | `local` · `s3` · `gcs` | Where attachments go. |
-| `BUCKET` | for s3/gcs | `ivanov-230103-files` | Bucket name (or a folder for `local`). |
-| `APP_NAME` | no | `campus-app` | Shown on the home page. |
-| `APP_OWNER` | no | `Ivanov Ivan (230103001)` | **Put your name and ID here.** Shown on `/` and `/info`. |
-| `APP_VERSION`, `GIT_SHA` | no | set by your CI | Shown on `/info`; useful to prove which release is running. |
-| `LOG_LEVEL`, `LOG_FORMAT` | no | `INFO`, `json` | Logging. Keep JSON in production. |
-| `PASSWORD_MIN_LENGTH` | no | `12` | Used by the password checker. |
-
-Cloud credentials are **not** configured here. boto3 (AWS) and
-google-cloud-storage (GCP) use their default credential chains: an instance
-role or service account in the cloud, `AWS_ENDPOINT_URL` for local emulators.
-Never put access keys in the image, the repo or `.env` files you commit.
-
-## Endpoints
-
-| Method & path | What it does |
-|---|---|
-| `GET /` | HTML page with app name, owner, version and the host that served it |
-| `GET /info` | JSON: version, git sha, hostname, db engine, storage backend |
-| `GET /healthz` | Liveness: the process is up (no dependencies checked) |
-| `GET /readyz` | Readiness: database and storage reachable, else **503** |
-| `GET /metrics` | Prometheus: `http_requests_total`, `http_request_duration_seconds`, `items_total`, `db_up` |
-| `GET/POST /api/items` | List (with `limit`, `offset`) / create items |
-| `GET/PUT/DELETE /api/items/{id}` | Read / update / delete one item |
-| `POST/GET /api/items/{id}/attachment` | Upload / download a file (multipart field `file`, max 10 MB) |
-| `POST /api/admin/check-password` | `{"password": "..."}` → which policy rules pass |
-
-Interactive API docs: `http://localhost:8000/docs`.
-
-## What's in the repo
-
-```
-app/                 the service (FastAPI, SQLAlchemy, prometheus-client)
-app/sql/             EXAMPLE least-privilege roles for PostgreSQL / MySQL, ClickHouse DDL
-tests/               pytest suite (uses SQLite, no services needed)
-Dockerfile           multi-stage, non-root, with HEALTHCHECK
-compose.yaml         LOCAL development only
-deploy/local/        Prometheus + Grafana config for the local monitoring profile
-.github/workflows/   ci.yml: lint + tests only
-```
-
-## What is deliberately left for you
-
-The template stops at "runs on my laptop". Your project adds, depending on your
-course and variant:
-
-- **Infrastructure as code** (Terraform) for your cloud: AWS **or** GCP.
-- **Networking**: your own VPC, subnets and firewall rules; the database is
-  never reachable from the internet.
-- **Orchestration**: Kubernetes manifests or a Helm chart (Deployment,
-  Service, Ingress, probes using `/healthz` and `/readyz`, resource limits,
-  autoscaling), or the platform your variant requires.
-- **Database**: your own PostgreSQL / MySQL (and ClickHouse if your variant
-  has it) with separate roles (`admin`, `app_rw`, `app_ro`), a password policy
-  and backups. Start from `app/sql/`, then harden it.
-- **Secrets**: a cloud secret manager (AWS Secrets Manager / SSM Parameter
-  Store, or GCP Secret Manager), delivered to the app as env vars or files.
-- **CI/CD**: extend `ci.yml` with image build, security checks (secret scan,
-  image scan, dependency audit, password policy), push to a registry, deploy
-  and rollback.
-- **Monitoring and logging**: scrape `/metrics`, dashboards, alert rules,
-  central collection of the JSON logs.
-
-Keep the app code mostly as it is: you're graded on how you build, ship, secure
-and run it, not on new features.
+The service is a single-node teaching deployment. The node role is shared by workloads with IMDS access. Do not run untrusted workloads. A short lab session can miss the UTC cron window. Run the backup manually before shutdown. No recorded demo or cloud benchmark is claimed in this revision.

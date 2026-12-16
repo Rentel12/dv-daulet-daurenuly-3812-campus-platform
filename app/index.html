@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@name</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:990px;padding:5vw;background:#f5f4ee;color:#163b35;font:16px/1.5 system-ui}header,section{display:flex;justify-content:space-between;align-items:center}header{border-bottom:1px solid #acc3b5;padding-bottom:18px;font-size:14px}h1{font-size:clamp(40px,7vw,72px);letter-spacing:-.055em;margin:35px 0 0}p{margin:0 0 25px}form,article{background:white;border:1px solid #d5dfd8;border-radius:16px;padding:22px}input,textarea,button{font:inherit;border:1px solid #abc1b7;border-radius:8px;padding:12px}input,textarea{width:100%;margin:5px 0 16px}button{background:#164e41;color:white;cursor:pointer;padding:11px 20px}article{margin-bottom:12px;overflow-wrap:anywhere}article p{white-space:pre-wrap;margin:6px 0}small{color:#56726a}b{color:#163b35;background:#dffc86;border-radius:20px;padding:5px 12px}a{color:inherit}
+</style>
+<header><strong>RESIDENCE &nbsp; / &nbsp; FACILITIES</strong><a href="/docs">API docs ↗</a></header>
+<h1>@name</h1><p>Report a maintenance issue in a shared space. Please leave out personal details.</p>
+<form><label>What needs fixing?<input required maxlength="200" placeholder="Flickering light in the laundry room"></label>
+<label>Location and details<textarea required rows="2" placeholder="Building B, ground floor, above the dryer"></textarea></label>
+<button>Submit repair request</button> <span role="status"></span></form>
+<section><h2>Repair requests</h2><b>…</b></section><main></main><small>Facilities desk &nbsp; / &nbsp; @owner</small>
+<script>
+const q=s=>document.querySelector(s),msg=q('span')
+async function render(){
+ const r=await fetch('/api/items')
+ if(!r.ok)throw Error()
+ const rows=await r.json()
+ q('b').textContent=rows.length
+ q('main').replaceChildren()
+ for(const row of rows){
+ const card=document.createElement('article')
+ for(const [tag,value] of [['small','#'+row.id+' · '+row.created_at.slice(0,10)],['div',row.title],['p',row.description]]){
+ const el=document.createElement(tag);el.textContent=value;card.append(el)}
+ q('main').append(card)}
+}
+q('form').onsubmit=async e=>{
+ e.preventDefault();q('button').disabled=true
+ try{
+ const r=await fetch('/api/items',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:q('input').value,description:q('textarea').value})})
+ if(!r.ok)throw Error()
+ q('form').reset();msg.textContent='Request saved.'
+ await render().catch(()=>msg.textContent='Saved. Reload to refresh the list.')
+ }catch{msg.textContent='Could not confirm submission. Refresh before retrying.'}
+ finally{q('button').disabled=false}
+}
+render().catch(()=>msg.textContent='Requests unavailable. Please reload.')
+</script></html>

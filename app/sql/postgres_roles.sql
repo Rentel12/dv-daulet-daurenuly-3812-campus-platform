@@ -1,31 +1,18 @@
--- EXAMPLE least-privilege roles for PostgreSQL. Adapt it; don't run it blindly.
--- Run as a superuser, e.g.:
---   psql -h <db-host> -U postgres -d campus -v admin_pw="'...'" -v rw_pw="'...'" -v ro_pw="'...'" -f postgres_roles.sql
--- Passwords come from your secret manager, never from this file.
-
--- Enforce a password policy on the server too (PostgreSQL has no built-in
--- length rule: use the passwordcheck module, or check before you set it).
 SET password_encryption = 'scram-sha-256';
-
-CREATE ROLE admin   LOGIN PASSWORD :admin_pw CREATEROLE;
-CREATE ROLE app_rw  LOGIN PASSWORD :rw_pw   CONNECTION LIMIT 50;
-CREATE ROLE app_ro  LOGIN PASSWORD :ro_pw   CONNECTION LIMIT 10;
-
-REVOKE ALL ON DATABASE campus FROM PUBLIC;
-GRANT CONNECT ON DATABASE campus TO admin, app_rw, app_ro;
-
--- PostgreSQL 15+ no longer lets PUBLIC create objects in "public".
+SELECT 'CREATE ROLE app_rw LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='app_rw') \gexec
+SELECT 'CREATE ROLE app_ro LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='app_ro') \gexec
+ALTER ROLE app_rw PASSWORD :'rw';
+ALTER ROLE app_ro PASSWORD :'ro';
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE, CREATE ON SCHEMA public TO admin;
+REVOKE ALL ON DATABASE campus FROM PUBLIC;
+GRANT CONNECT ON DATABASE campus TO app_rw,app_ro;
+CREATE TABLE IF NOT EXISTS items (
+ id serial PRIMARY KEY, title varchar(200) NOT NULL, description text NOT NULL,
+ created_at timestamp NOT NULL, attachment_key varchar(300),
+ attachment_name varchar(200), attachment_type varchar(100)
+);
 GRANT USAGE ON SCHEMA public TO app_rw, app_ro;
-
--- The app creates its tables on startup, so app_rw also needs CREATE once;
--- in a hardened setup the tables are created by admin (migrations) instead.
-GRANT CREATE ON SCHEMA public TO app_rw;
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO app_ro;
-
--- Tables created later by app_rw are readable by app_ro as well.
-ALTER DEFAULT PRIVILEGES FOR ROLE app_rw IN SCHEMA public GRANT SELECT ON TABLES TO app_ro;
+GRANT SELECT,INSERT,UPDATE,DELETE ON items TO app_rw;
+GRANT USAGE ON SEQUENCE items_id_seq TO app_rw;
+GRANT SELECT ON items TO app_ro;
+GRANT pg_monitor TO app_ro;

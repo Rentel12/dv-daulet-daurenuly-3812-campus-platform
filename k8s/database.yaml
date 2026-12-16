@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: Service
+metadata: {name: dv-daulet-daurenuly-3812-pg}
+spec:
+  clusterIP: None
+  selector: {app: pg}
+  ports: [{port: 5432, name: sql}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: dv-daulet-daurenuly-3812-pg}
+spec:
+  serviceName: dv-daulet-daurenuly-3812-pg
+  replicas: 1
+  selector: {matchLabels: {app: pg}}
+  template:
+    metadata: {labels: {app: pg}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: postgres
+        image: postgres:17.6
+        env:
+        - {name: POSTGRES_USER, value: admin}
+        - {name: POSTGRES_DB, value: campus}
+        - {name: POSTGRES_INITDB_ARGS, value: "--auth-host=scram-sha-256"}
+        - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: dv-daulet-daurenuly-3812-db-admin, key: admin}}}
+        - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+        volumeMounts: [{name: dv-daulet-daurenuly-3812-data, mountPath: /var/lib/postgresql/data}]
+        readinessProbe: {exec: {command: [pg_isready, -U, admin, -d, campus]}}
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: "1", memory: 768Mi}}
+  volumeClaimTemplates:
+  - metadata: {name: dv-daulet-daurenuly-3812-data}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 4Gi}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: dv-daulet-daurenuly-3812-sql-only}
+spec:
+  podSelector: {matchLabels: {app: pg}}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector: {matchLabels: {app: repairs}}
+    - podSelector: {matchLabels: {app: exporter}}
+    - podSelector: {matchLabels: {app.kubernetes.io/name: grafana}}
+    ports: [{port: 5432, protocol: TCP}]

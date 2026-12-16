@@ -7,6 +7,7 @@ import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -104,12 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def home():
-        return (
-            f"<!doctype html><title>{html.escape(settings.app_name)}</title>"
-            f"<h1>{html.escape(settings.app_name)}</h1>"
-            f"<p>Owner: <b>{html.escape(settings.app_owner)}</b></p>"
-            f"<p>Version {html.escape(settings.app_version)} · served by {html.escape(HOSTNAME)}</p>"
-        )
+        page = Path(__file__).with_name("index.html").read_text(encoding="utf8")
+        return page.replace("@owner", html.escape(settings.app_owner)).replace("@name", html.escape(settings.app_name))
 
     @app.get("/info")
     def info():
