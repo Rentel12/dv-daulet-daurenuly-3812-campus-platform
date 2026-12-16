@@ -1,0 +1,44 @@
+name: Reconcile interrupted lab run
+on:
+  push:
+    branches: [ops/cleanup-49721845678]
+permissions: {contents: read}
+jobs:
+  reconcile:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: lab
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          LAB_PROFILE: ${{ secrets.LAB_PROFILE }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          source ops/session.sh
+          name=dv-daulet-daurenuly-3812-49721845678-1
+          v=vpc-092c9466327085ca0
+          id=i-0b4ceca09ac838613
+          account=$(aws sts get-caller-identity --query Account --output text)
+          [[ $(aws ec2 describe-vpcs --vpc-ids "$v" --filters "Name=tag:Project,Values=$name" --query 'length(Vpcs)' --output text) == 1 ]]
+          [[ $(aws ec2 describe-instances --instance-ids "$id" --filters "Name=tag:Project,Values=$name" --query 'length(Reservations)' --output text) == 1 ]]
+          aws ec2 terminate-instances --instance-ids "$id"
+          aws s3api delete-bucket --bucket "$name-$account" --expected-bucket-owner "$account" || echo "Review S3"
+          aws ecr delete-repository --repository-name "$name" >/dev/null || echo "Review ECR"
+          secret=$(aws secretsmanager list-secrets --filters "Key=name,Values=$name-" --query 'SecretList[].Name' --output text)
+          if [[ "$secret" =~ ^dv-daulet-daurenuly-3812-49721845678-1-[0-9]+$ ]]; then
+            aws secretsmanager delete-secret --secret-id "$secret" --recovery-window-in-days 7 --query DeletionDate
+          fi
+          aws ec2 wait instance-terminated --instance-ids "$id"
+          echo "EC2 terminated"
+          aws ec2 disassociate-route-table --association-id rtbassoc-0fb2255f5d6526afd
+          aws ec2 delete-route-table --route-table-id rtb-0ff77dbaed6969d58
+          aws ec2 delete-security-group --group-id sg-0428f3b293e1220a1
+          aws ec2 delete-subnet --subnet-id subnet-00cd4b53d9116ed4f
+          aws ec2 delete-subnet --subnet-id subnet-047deb64746783c62
+          aws ec2 detach-internet-gateway --internet-gateway-id igw-0d356500687f9785d --vpc-id "$v"
+          aws ec2 delete-internet-gateway --internet-gateway-id igw-0d356500687f9785d
+          aws ec2 delete-vpc --vpc-id "$v"
+          aws ec2 describe-vpcs --filters "Name=tag:Project,Values=$name" --query 'length(Vpcs)'
+          aws s3api list-buckets --query "length(Buckets[?Name=='$name-$account'])"
+          aws ecr describe-repositories --query "length(repositories[?repositoryName=='$name'])"
+          aws secretsmanager list-secrets --filters "Key=name,Values=$name-" --query 'length(SecretList)'
