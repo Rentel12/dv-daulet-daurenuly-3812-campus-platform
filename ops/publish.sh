@@ -34,6 +34,8 @@ for i in {1..100}; do
  sleep 15
  state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query Status --output text)
  echo "$id $state"
- case "$state" in Success) exit 0;; Pending|InProgress|Delayed) continue;; *) exit 1;; esac
+ case "$state" in Success) exit 0;; Pending|InProgress|Delayed) continue;; *)
+  aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query StandardErrorContent --output text | grep -Ei 'error|timeout|denied|not found|failed|unavailable' | grep -Eiv 'password|secret|token|credential|key' | tail -n 8
+  exit 1;; esac
 done
 exit 1
