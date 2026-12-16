@@ -14,3 +14,8 @@ deploy
 *.md
 Makefile
 compose.yaml
+
+infra
+ops
+k8s
+monitoring

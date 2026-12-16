@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: dv-daulet-daurenuly-3812-exporter}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: exporter}}
+  template:
+    metadata: {labels: {app: exporter}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: exporter
+        image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        env:
+        - {name: DATA_SOURCE_URI, value: "dv-daulet-daurenuly-3812-pg:5432/campus?sslmode=disable"}
+        - {name: DATA_SOURCE_USER, value: app_ro}
+        - {name: DATA_SOURCE_PASS, valueFrom: {secretKeyRef: {name: dv-daulet-daurenuly-3812-reporting, key: ro}}}
+        resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 150m, memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: dv-daulet-daurenuly-3812-exporter, labels: {scrape: repairs}}
+spec:
+  selector: {app: exporter}
+  ports: [{name: http, port: 9187}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: dv-daulet-daurenuly-3812-repairs}
+spec:
+  selector: {matchLabels: {scrape: repairs}}
+  endpoints: [{port: http, interval: 15s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: dv-daulet-daurenuly-3812-repairs}
+spec:
+  groups:
+  - name: dorm
+    rules:
+    - alert: RepairErrors
+      expr: 100 * sum(rate(http_requests_total{service="dv-daulet-daurenuly-3812-repairs",status=~"5.."}[5m])) / sum(rate(http_requests_total{service="dv-daulet-daurenuly-3812-repairs"}[5m])) > 5
+      for: 1m
+      labels: {severity: warning}
+    - alert: RepairLatency
+      expr: histogram_quantile(0.95, sum by(le) (rate(http_request_duration_seconds_bucket{service="dv-daulet-daurenuly-3812-repairs"}[5m]))) > 0.4
+      for: 1m
+      labels: {severity: warning}
+    - alert: PostgresUnavailable
+      expr: (pg_up{service="dv-daulet-daurenuly-3812-exporter"} == 0) or absent(pg_up{service="dv-daulet-daurenuly-3812-exporter"})
+      for: 1m
+      labels: {severity: critical}
