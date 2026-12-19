@@ -48,6 +48,10 @@ Open [the queue](http://localhost:8000), [OpenAPI](http://localhost:8000/docs) a
 4. Require PRs and the verify check on main, forbid force pushes. Merge only after checks pass. Main publishes the SHA. A vX.Y.Z tag on the reviewed commit adds an immutable release tag after approval. The job uses SSM to execute the checked-in scripts and imports the ECR image into containerd. The kubelet uses that local image. Re-run the deployment after replacing the node. Never run untrusted PR code with lab credentials.
 5. Verify the URL, run the [exercises](docs/demo.md), save evidence, then repeat plan with -detailed-exitcode (expect 0). A new AMI can cause a diff. Preserve a dump outside the lab before cleanup. After confirming the precise account and identifiers, empty only this project’s bucket and ECR repository, review `terraform -chdir=infra plan -destroy` and run `terraform -chdir=infra destroy`. Reapply, update outputs, deploy and verify again. The local-path PVC is lost when replacing the VM. A fresh apply creates an empty database. Restore archived data separately.
 
+## Verified release on a temporary node
+
+Set repository variable LAB_RUN to enabled and provide LAB_PROFILE as a temporary Actions secret only during a supervised Academy session. This mode takes precedence over a persistent NODE. Merging to main deploys the scanned SHA image to lab. Pushing a vX.Y.Z tag requires approval in prod before creating an isolated stack. Both paths verify the ECR digest and the running SHA. The deployment job destroys its own resources even when a test fails. Check the cleanup log before deleting LAB_PROFILE and LAB_RUN. Never use long-lived access keys.
+
 ## Incident response
 
 On the VM use sudo and set `export N=dv-daulet-daurenuly-3812-repairs`. Check `ss -lnt`, `journalctl -u k3s -n 60`, `kubectl -n "$N" get pods,events`, `kubectl -n "$N" logs deploy/"$N" --tail=60` and `curl -i http://localhost/readyz`. A live process with failing readiness suggests SQL or S3. Check PVC binding, the SQL role, IMDSv2 and bucket access before restarting.

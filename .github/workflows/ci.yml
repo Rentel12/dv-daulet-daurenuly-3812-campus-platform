@@ -43,17 +43,41 @@ jobs:
         uses: actions/upload-artifact@v4
         with: {name: scanned, path: /tmp/repairs.tar.gz, retention-days: 1}
   deploy:
-    if: github.event_name == 'push' && vars.NODE != ''
+    if: github.event_name == 'push' && (vars.NODE != '' || vars.LAB_RUN == 'enabled')
     needs: verify
     runs-on: ubuntu-latest
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'prod' || 'lab' }}
     concurrency: repairs-node
+    timeout-minutes: 42
+    env:
+      AWS_DEFAULT_REGION: us-east-1
+      TF_VAR_drill_id: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: scanned, path: /tmp}
       - run: docker load -i /tmp/repairs.tar.gz
-      - name: Publish and deploy using temporary Learner Lab credentials
+      - uses: hashicorp/setup-terraform@v3
+        if: vars.LAB_RUN == 'enabled'
+        with: {terraform_version: '1.12.2', terraform_wrapper: false}
+      - if: vars.LAB_RUN == 'enabled'
+        run: terraform -chdir=infra init -input=false
+      - name: Deploy scanned image to an isolated Academy stack
+        if: vars.LAB_RUN == 'enabled'
+        timeout-minutes: 30
+        env:
+          LAB_PROFILE: ${{ secrets.LAB_PROFILE }}
+        run: bash ops/drill.sh
+      - name: Remove only this run's stack
+        if: always() && vars.LAB_RUN == 'enabled' && hashFiles('infra/terraform.tfstate') != ''
+        env:
+          LAB_PROFILE: ${{ secrets.LAB_PROFILE }}
+        run: |
+          source ops/session.sh
+          terraform -chdir=infra destroy -auto-approve -input=false -no-color || terraform -chdir=infra destroy -refresh=false -auto-approve -input=false -no-color
+          test -z "$(terraform -chdir=infra state list)"
+      - name: Publish and deploy to a preconfigured target
+        if: vars.LAB_RUN != 'enabled'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

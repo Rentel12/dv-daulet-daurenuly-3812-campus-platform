@@ -18,6 +18,14 @@ done
 [[ $status == Online ]]
 bash ops/publish.sh
 bash ops/healthcheck.sh "$URL"
+tag=$GITHUB_SHA
+if [[ $GITHUB_REF == refs/tags/* ]]; then tag=$GITHUB_REF_NAME; fi
+digest(){ aws ecr describe-images --repository-name "${REGISTRY#*/}" --image-ids "imageTag=$1" --query 'imageDetails[0].imageDigest' --output text; }
+sha_digest=$(digest "$GITHUB_SHA")
+[[ $sha_digest == sha256:* && $(digest "$tag") == "$sha_digest" ]]
+printf 'Verified ECR %s %s %s\n' "$GITHUB_SHA" "$tag" "$sha_digest"
+curl -fsS "$URL/info" | jq -e --arg sha "$GITHUB_SHA" '.git_sha == $sha and .db_engine == "postgresql" and .storage_backend == "s3"'
+
 if nc -zw4 "${URL#http://}" 5432; then echo "Unexpected public SQL"; exit 1; fi
 echo "SQL unavailable from external runner"
 cmd="set -eu
@@ -34,7 +42,7 @@ aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query 
 test "$(aws ssm get-command-invocation --command-id "$id" --instance-id "$NODE" --query Status --output text)" = Success
 cmd="set -eu
 cd /opt/repairs/$GITHUB_SHA
-bash ops/evidence.sh $SECRET_NAME $BUCKET $REGISTRY:$GITHUB_SHA $GITHUB_SHA"
+bash ops/evidence.sh $SECRET_NAME $BUCKET $REGISTRY:$tag $GITHUB_SHA"
 id=$(aws ssm send-command --instance-ids "$NODE" --document-name AWS-RunShellScript --parameters "$(jq -n --arg c "$cmd" '{commands:[$c]}')" --query Command.CommandId --output text)
 for i in {1..45}; do
   sleep 15
