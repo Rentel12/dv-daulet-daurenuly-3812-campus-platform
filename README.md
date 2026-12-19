@@ -2,7 +2,7 @@
 
 A shared maintenance queue for residence halls. A student reports a fault with a location and description. The API stores requests in PostgreSQL and puts attachments in S3. Use synthetic examples only. This classroom service has public write access and no authentication. Keep it offline outside the demo.
 
-[Course template](https://github.com/weeebdev-edu/css4003-final-project) · [Grafana panels](monitoring/dorm.json) · [Local demo • 03m02s](docs/demo.mp4) · [Cloud demo plan](docs/demo.md) · [Actions](../../actions)
+[Course template](https://github.com/weeebdev-edu/css4003-final-project) · [Grafana panels](monitoring/dorm.json) · [Docker and AWS demo • 04m00s](docs/demo.mp4) · [Cloud demo plan](docs/demo.md) · [Actions](../../actions)
 
 ~~~mermaid
 flowchart LR
@@ -58,10 +58,26 @@ On the VM use sudo and set `export N=dv-daulet-daurenuly-3812-repairs`. Check `s
 
 Rollback with `kubectl -n "$N" rollout undo deployment/"$N"`. Check rollout status and /info. This reverts the pod template only. Redeploy the previous commit for matching configuration. Rotate only rw by editing the existing JSON in Secrets Manager, retaining the other fields, then rerun the deploy job. Use at least 15 characters, upper and lower case, a digit and one of ! _ @ . - . Use generated secrets. Rotation may interrupt new database connections until the restart.
 
-The service is a single-node teaching deployment. The node role is shared by workloads with IMDS access. Do not run untrusted workloads. A short lab session can miss the UTC cron window. Run the backup manually before shutdown. The narrated-in-text local demo shows actual response data, including request dorm-demo-3812, captured on 16 December 2026. Both Compose services reported healthy. The Alpine image measured 249,026,861 bytes on Docker Desktop and runs as UID/GID 10001. See [passing CI](../../actions/runs/49721102386), [first AWS run](../../actions/runs/49721845678), [cleanup](../../actions/runs/49722221662) and [second AWS run](../../actions/runs/49722720949).
+The service is a single-node teaching deployment. The node role is shared by workloads with IMDS access. Do not run untrusted workloads. A short lab session can miss the UTC cron window. Run the backup manually before shutdown. The captioned demo shows actual response data, including request dorm-demo-3812, captured on 16 December 2026. Both Compose services reported healthy. The Alpine image measured 249,026,861 bytes on Docker Desktop and runs as UID/GID 10001. See [passing CI](../../actions/runs/49721102386), [first AWS run](../../actions/runs/49721845678), [cleanup](../../actions/runs/49722221662) and [second AWS run](../../actions/runs/49722720949).
 
 ## Scoped lab exceptions and disposable runs
 
 Trivy AWS-0104 is scoped to one outbound rule. Only HTTPS to public destinations is allowed for rotating registry, package mirror and AWS API addresses. A managed egress proxy would add another paid dependency. The private data bucket uses terraform_data and the AWS CLI because the AWS Academy organization denies the object lock read during provider refresh. Use an authenticated AWS CLI v2 with the same profile as Terraform. Lifecycle and public access settings remain native Terraform resources. Use S3-managed encryption (explicit AES256 on dumps) because the classroom role does not establish a customer-managed key lifecycle. For sensitive records require a dedicated KMS key and private egress. All other HIGH and CRITICAL findings block verify.
 
 The optional Learner Lab verification workflow requires an owner dispatch on main and a temporary LAB_PROFILE secret in the AWS CLI default-profile format. It checks the assumed role, uses a unique drill_id suffix and allows removal of nonempty buckets and repositories only for that disposable stack. Never supply drill_id to persistent deployments. Check the destroy step and the lab console after any interruption. Remove LAB_PROFILE afterwards.
+
+## Playback guide and budget
+
+Download [the MP4](docs/demo.mp4) if the GitHub preview is unavailable. At 00:00 check the container identity and health. At 02:48 the replay switches to [AWS run 49724260281](../../actions/runs/49724260281). At 03:12 compare requested CPU with the HPA samples. The controller moves from two to four replicas. At 03:24 the exporter outage moves from pending to firing. At 03:36 inspect the Loki event. At 03:48 verify teardown. These are selected outputs from the run at cb8f1a2.
+
+For [AWS Pricing Calculator](https://calculator.aws/#/createCalculator/ec2-enhancement), choose US East (N. Virginia), Linux, shared tenancy, one on-demand t3.large, 35 GB gp3, baseline IOPS and throughput. Allow one public IPv4 and a single Secrets Manager secret. This worksheet assumes 720 hours for monthly prorating.
+
+| Component | USD per month | Four hours in USD |
+| --- | ---: | ---: |
+| EC2 at 0.0832 per hour | 59.904 | 0.3328 |
+| IPv4 at 0.005 per hour | 3.60 | 0.0200 |
+| gp3 at 0.08 per GB-month | 2.80 | 0.0156 |
+| Secret | 0.40 | 0.0022 |
+| Subtotal | 66.704 | 0.3706 |
+
+The subtotal excludes requests, transfer, S3, ECR, excess CPU credits and taxes. Check the lab meter after billing catches up. The rebuild removed 13 Terraform resources, including the VM, network, project bucket, registry and secret. Secrets may remain scheduled for deletion.
