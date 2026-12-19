@@ -1,6 +1,12 @@
 # Changelog
 
-All three milestones were tagged on 16 December 2026 using the original merge commits. They describe the development sequence, not three production deployments.
+The first three milestones were tagged on 16 December 2026 using the original merge commits. They describe the development sequence, not three production deployments.
+
+## 0.4.0
+
+- Verify ECR digests and the running commit during supervised deployments from main and production tags.
+- Compare all item rows after deliberate loss in an isolated recovery database.
+- Add AWS workflow playback and an itemized budget to the demo guide.
 
 ## [0.3.0](../../releases/tag/v0.3.0) · cb8f1a2
 
