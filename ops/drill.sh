@@ -34,7 +34,7 @@ cd /opt/repairs/$GITHUB_SHA
 curl -fsS -H 'Content-Type: application/json' -d '{\"title\":\"Broken lamp\",\"description\":\"Laundry room\"}' http://localhost/api/items
 bash ops/verify.sh http://localhost
 bash ops/backup.sh $BUCKET
-bash ops/restore.sh $BUCKET drill
+VERIFY_RECOVERY=1 bash ops/restore.sh $BUCKET drill
 kubectl -n dv-daulet-daurenuly-3812-repairs get pods"
 id=$(aws ssm send-command --instance-ids "$NODE" --document-name AWS-RunShellScript --parameters "$(jq -n --arg c "$cmd" '{commands:[$c]}')" --query Command.CommandId --output text)
 aws ssm wait command-executed --command-id "$id" --instance-id "$NODE" || true
